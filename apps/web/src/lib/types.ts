@@ -8,11 +8,7 @@ export type CameraPreset =
   | "dolly_out"
   | "orbit_subtle";
 
-export interface CameraPresetMeta {
-  id: CameraPreset;
-  label: string;
-  description: string;
-}
+export interface CameraPresetMeta { id: CameraPreset; label: string; description: string }
 
 export const CAMERA_PRESETS: readonly CameraPresetMeta[] = [
   { id: "static", label: "Static", description: "Locked-off tripod camera" },
@@ -35,38 +31,28 @@ export type ShotStatus =
   | "failed";
 
 export type JobStage = "stage1_keyframe" | "stage2_animate" | "stage3_export";
+export type JobStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+export type SseConnectionStatus = "connecting" | "open" | "error" | "closed";
 
-export type JobStatus =
-  | "queued"
-  | "running"
-  | "completed"
-  | "failed"
-  | "cancelled";
+export interface HealthResponse { status: "ok" | "degraded"; sqlite: boolean; comfyui: boolean; ffmpeg: boolean }
+export interface ProjectCreate { name: string; description?: string }
+export type ProjectUpdate = Partial<ProjectCreate>;
+export interface ProjectRead { id: string; name: string; description: string; created_at: string; updated_at: string }
+export interface ProjectDetailRead extends ProjectRead { shots: ShotRead[] }
 
-export interface HealthResponse {
-  status: "ok" | "degraded";
-  sqlite: boolean;
-  comfyui: boolean;
-  ffmpeg: boolean;
+export interface ShotEditableFields {
+  order_index: number;
+  prompt: string;
+  negative_prompt?: string;
+  character_id?: string | null;
+  location_id?: string | null;
+  camera_preset?: CameraPreset;
+  duration_sec?: 3 | 5;
+  seed?: number | null;
 }
 
-export interface ProjectRead {
-  id: string;
-  name: string;
-  description: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ProjectCreate {
-  name: string;
-  description?: string;
-}
-
-export interface ProjectUpdate {
-  name?: string;
-  description?: string;
-}
+export type ShotCreate = ShotEditableFields;
+export type ShotUpdate = Partial<ShotEditableFields>;
 
 export interface ShotRead {
   id: string;
@@ -87,80 +73,14 @@ export interface ShotRead {
   updated_at: string;
 }
 
-export interface ProjectDetailRead extends ProjectRead {
-  shots: ShotRead[];
-}
+export interface AssetBase { id: string; name: string; prompt_tokens: string; created_at: string }
+export interface CharacterRead extends AssetBase { face_weight: number; reference_paths: string[] }
+export interface CharacterCreateInput { name: string; prompt_tokens: string; face_weight?: number; files: File[] }
+export interface LocationRead extends AssetBase { scene_weight: number; anchor_image_path: string }
+export interface LocationCreateInput { name: string; prompt_tokens: string; scene_weight?: number; file: File }
 
-export interface CharacterRead {
-  id: string;
-  name: string;
-  prompt_tokens: string;
-  face_weight: number;
-  reference_paths: string[];
-  created_at: string;
-}
-
-export interface CharacterCreateInput {
-  name: string;
-  prompt_tokens: string;
-  face_weight?: number;
-  files: File[];
-}
-
-export interface LocationRead {
-  id: string;
-  name: string;
-  prompt_tokens: string;
-  scene_weight: number;
-  anchor_image_path: string;
-  created_at: string;
-}
-
-export interface LocationCreateInput {
-  name: string;
-  prompt_tokens: string;
-  scene_weight?: number;
-  file: File;
-}
-
-export interface ShotCreate {
-  order_index: number;
-  prompt: string;
-  negative_prompt?: string;
-  character_id?: string | null;
-  location_id?: string | null;
-  camera_preset?: CameraPreset;
-  duration_sec?: 3 | 5;
-  seed?: number | null;
-}
-
-export interface ShotUpdate {
-  order_index?: number;
-  prompt?: string;
-  negative_prompt?: string;
-  character_id?: string | null;
-  location_id?: string | null;
-  camera_preset?: CameraPreset;
-  duration_sec?: 3 | 5;
-  seed?: number | null;
-}
-
-export interface GenerateKeyframeRequest {
-  include_end_frame?: boolean;
-  end_frame_prompt?: string | null;
-  end_frame_seed?: number | null;
-}
-
-export interface AnimateShotRequest {
-  width?: number;
-  height?: number;
-  steps?: number;
-  cfg?: number;
-  shift?: number;
-  seed?: number | null;
-  camera_preset?: CameraPreset | null;
-  duration_sec?: 3 | 5 | null;
-}
+export interface GenerateKeyframeRequest { include_end_frame?: boolean; end_frame_prompt?: string | null; end_frame_seed?: number | null }
+export interface AnimateShotRequest { width?: number; height?: number; steps?: number; cfg?: number; shift?: number; seed?: number | null; camera_preset?: CameraPreset | null; duration_sec?: 3 | 5 | null }
 
 export interface JobRead {
   id: string;
@@ -176,47 +96,8 @@ export interface JobRead {
   created_at: string;
 }
 
-export interface ListJobsParams {
-  project_id?: string;
-  status?: JobStatus;
-  limit?: number;
-}
-
-export interface ExportCreate {
-  shot_ids?: string[] | null;
-  resolution?: string;
-  fps?: 24 | 30;
-}
-
-export interface ExportRead {
-  id: string;
-  project_id: string;
-  output_path: string;
-  shot_ids: string[];
-  resolution: string;
-  fps: number;
-  created_at: string;
-}
-
-export interface ShotUpdateEvent {
-  shot_id: string;
-  project_id: string;
-  status: ShotStatus;
-  start_frame_path?: string | null;
-  end_frame_path?: string | null;
-  base_clip_path?: string | null;
-}
-
-export interface ExportCompleteEvent {
-  export_id: string;
-  id: string;
-  project_id: string;
-  job_id: string;
-  output_path: string;
-  shot_ids: string[];
-  resolution: string;
-  fps: number;
-  created_at: string;
-}
-
-export type SseConnectionStatus = "connecting" | "open" | "error" | "closed";
+export interface ListJobsParams { project_id?: string; status?: JobStatus; limit?: number }
+export interface ExportCreate { shot_ids?: string[] | null; resolution?: string; fps?: 24 | 30 }
+export interface ExportRead { id: string; project_id: string; output_path: string; shot_ids: string[]; resolution: string; fps: number; created_at: string }
+export interface ShotUpdateEvent { shot_id: string; project_id: string; status: ShotStatus; start_frame_path?: string | null; end_frame_path?: string | null; base_clip_path?: string | null }
+export interface ExportCompleteEvent extends ExportRead { export_id: string; job_id: string }

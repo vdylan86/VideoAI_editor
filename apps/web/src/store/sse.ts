@@ -1,9 +1,4 @@
-import type {
-  ExportCompleteEvent,
-  JobRead,
-  ShotUpdateEvent,
-  SseConnectionStatus,
-} from "@/lib/types";
+import type { ExportCompleteEvent, JobRead, ShotUpdateEvent, SseConnectionStatus } from "@/lib/types";
 
 export interface SseState {
   connectionStatus: SseConnectionStatus;
@@ -32,132 +27,62 @@ export type SseAction =
 export function sseReducer(state: SseState, action: SseAction): SseState {
   switch (action.type) {
     case "SET_CONNECTION":
-      return {
-        ...state,
-        connectionStatus: action.status,
-      };
-
+      return { ...state, connectionStatus: action.status };
     case "HYDRATE_JOBS": {
-      const nextJobs: Record<string, JobRead> = { ...state.jobsById };
-      for (const job of action.jobs) {
-        nextJobs[job.id] = job;
-      }
-      return {
-        ...state,
-        jobsById: nextJobs,
-      };
+      const jobsById = { ...state.jobsById };
+      for (const job of action.jobs) jobsById[job.id] = job;
+      return { ...state, jobsById };
     }
-
     case "JOB_UPDATE":
-      return {
-        ...state,
-        jobsById: {
-          ...state.jobsById,
-          [action.job.id]: action.job,
-        },
-        lastEventAt: Date.now(),
-      };
-
-    case "SHOT_UPDATE": {
-      const prev = state.shotOverridesById[action.shot.shot_id];
-      const merged: ShotUpdateEvent = {
-        ...prev,
-        ...action.shot,
-      };
+      return { ...state, jobsById: { ...state.jobsById, [action.job.id]: action.job }, lastEventAt: Date.now() };
+    case "SHOT_UPDATE":
       return {
         ...state,
         shotOverridesById: {
           ...state.shotOverridesById,
-          [action.shot.shot_id]: merged,
+          [action.shot.shot_id]: { ...state.shotOverridesById[action.shot.shot_id], ...action.shot },
         },
         lastEventAt: Date.now(),
       };
-    }
-
     case "EXPORT_COMPLETE": {
-      const projectId = action.exportEvent.project_id;
-      const existing = state.exportsByProject[projectId] ?? [];
-      const deduped = existing.filter(
-        (item) => item.id !== action.exportEvent.id
-      );
+      const pid = action.exportEvent.project_id;
+      const existing = state.exportsByProject[pid] ?? [];
       return {
         ...state,
         exportsByProject: {
           ...state.exportsByProject,
-          [projectId]: [action.exportEvent, ...deduped],
+          [pid]: [action.exportEvent, ...existing.filter((item) => item.id !== action.exportEvent.id)],
         },
         lastEventAt: Date.now(),
       };
     }
-
     case "CLEAR_SHOT_OVERRIDE": {
-      const next = { ...state.shotOverridesById };
-      delete next[action.shotId];
-      return {
-        ...state,
-        shotOverridesById: next,
-      };
+      const shotOverridesById = { ...state.shotOverridesById };
+      delete shotOverridesById[action.shotId];
+      return { ...state, shotOverridesById };
     }
-
     default:
       return state;
   }
 }
 
-function compareJobsNewestFirst(a: JobRead, b: JobRead): number {
-  if (a.status === "running" && b.status !== "running") return -1;
-  if (b.status === "running" && a.status !== "running") return 1;
-  return b.created_at.localeCompare(a.created_at);
-}
+const compareJobsNewestFirst = (a: JobRead, b: JobRead) =>
+  a.status === "running" && b.status !== "running" ? -1
+    : b.status === "running" && a.status !== "running" ? 1
+      : b.created_at.localeCompare(a.created_at);
 
-export function selectActiveJobs(state: SseState): JobRead[] {
-  return Object.values(state.jobsById)
-    .filter((job) => job.status === "queued" || job.status === "running")
-    .sort(compareJobsNewestFirst);
-}
+export const selectActiveJobs = (state: SseState) =>
+  Object.values(state.jobsById).filter((j) => j.status === "queued" || j.status === "running").sort(compareJobsNewestFirst);
 
-export function selectRecentJobs(state: SseState, limit = 20): JobRead[] {
-  return Object.values(state.jobsById)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .slice(0, limit);
-}
+export const selectRecentJobs = (state: SseState, limit = 20) =>
+  Object.values(state.jobsById).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
 
-export function selectJobsForProject(
-  state: SseState,
-  projectId: string
-): JobRead[] {
-  return Object.values(state.jobsById)
-    .filter((job) => job.project_id === projectId)
-    .sort(compareJobsNewestFirst);
-}
+export const selectJobsForProject = (state: SseState, projectId: string) =>
+  Object.values(state.jobsById).filter((j) => j.project_id === projectId).sort(compareJobsNewestFirst);
 
-export function selectJobForShot(
-  state: SseState,
-  shotId: string
-): JobRead | undefined {
-  const matches = Object.values(state.jobsById)
-    .filter((job) => job.shot_id === shotId)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
-  return matches[0];
-}
+export const selectJobForShot = (state: SseState, shotId: string) =>
+  Object.values(state.jobsById).filter((j) => j.shot_id === shotId).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
 
-export function selectShotOverride(
-  state: SseState,
-  shotId: string
-): ShotUpdateEvent | undefined {
-  return state.shotOverridesById[shotId];
-}
-
-export function selectExportsForProject(
-  state: SseState,
-  projectId: string
-): ExportCompleteEvent[] {
-  return state.exportsByProject[projectId] ?? [];
-}
-
-export function selectLatestExportForProject(
-  state: SseState,
-  projectId: string
-): ExportCompleteEvent | undefined {
-  return state.exportsByProject[projectId]?.[0];
-}
+export const selectShotOverride = (state: SseState, shotId: string) => state.shotOverridesById[shotId];
+export const selectExportsForProject = (state: SseState, projectId: string) => state.exportsByProject[projectId] ?? [];
+export const selectLatestExportForProject = (state: SseState, projectId: string) => state.exportsByProject[projectId]?.[0];

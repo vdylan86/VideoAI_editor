@@ -2,54 +2,79 @@
 
 import React, { useState } from "react";
 import { Loader2, Plus } from "lucide-react";
-import {
-  CAMERA_PRESETS,
-  type CameraPreset,
-  type CharacterRead,
-  type LocationRead,
-  type ShotCreate,
-} from "@/lib/types";
+import { CAMERA_PRESETS, type CameraPreset, type CharacterRead, type LocationRead, type ShotCreate } from "@/lib/types";
+import { errMsg, Field, UI } from "@/components/ui";
+import { parseSeedInput, type ShotFormValues } from "./shotHelpers";
 
-interface AddShotFormProps {
+export function ShotFields({
+  idPrefix,
+  characters,
+  locations,
+  values,
+  onChange,
+  promptPlaceholder,
+  negativePlaceholder,
+}: {
+  idPrefix: string;
+  characters: CharacterRead[];
+  locations: LocationRead[];
+  values: ShotFormValues;
+  onChange: (patch: Partial<ShotFormValues>) => void;
+  promptPlaceholder?: string;
+  negativePlaceholder?: string;
+}) {
+  const selects = [
+    { id: "character", label: "Character", value: values.characterId, onVal: (v: string) => onChange({ characterId: v }), options: [{ value: "", label: "None" }, ...characters.map((c) => ({ value: c.id, label: c.name }))] },
+    { id: "location", label: "Location", value: values.locationId, onVal: (v: string) => onChange({ locationId: v }), options: [{ value: "", label: "None" }, ...locations.map((l) => ({ value: l.id, label: l.name }))] },
+    { id: "camera", label: "Camera Preset", value: values.cameraPreset, onVal: (v: string) => onChange({ cameraPreset: v as CameraPreset }), options: CAMERA_PRESETS.map((p) => ({ value: p.id, label: p.label })) },
+    { id: "duration", label: "Duration", value: String(values.durationSec), onVal: (v: string) => onChange({ durationSec: Number(v) === 5 ? 5 : 3 }), options: [{ value: "3", label: "3s" }, { value: "5", label: "5s" }] },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Field label="Prompt" htmlFor={`${idPrefix}-prompt`}>
+          <textarea id={`${idPrefix}-prompt`} rows={2} value={values.prompt} onChange={(e) => onChange({ prompt: e.target.value })} placeholder={promptPlaceholder} className={UI.compactInput} />
+        </Field>
+        <Field label="Negative Prompt" htmlFor={`${idPrefix}-negative-prompt`}>
+          <textarea id={`${idPrefix}-negative-prompt`} rows={2} value={values.negativePrompt} onChange={(e) => onChange({ negativePrompt: e.target.value })} placeholder={negativePlaceholder} className={UI.compactInput} />
+        </Field>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {selects.map((s) => (
+          <Field key={s.id} label={s.label} htmlFor={`${idPrefix}-${s.id}`}>
+            <select id={`${idPrefix}-${s.id}`} value={s.value} onChange={(e) => s.onVal(e.target.value)} className={UI.compactInput}>
+              {s.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+        ))}
+        <Field label="Seed" htmlFor={`${idPrefix}-seed`}>
+          <input id={`${idPrefix}-seed`} type="number" value={values.seedInput} onChange={(e) => onChange({ seedInput: e.target.value })} placeholder="Random" className={UI.compactInput} />
+        </Field>
+      </div>
+    </div>
+  );
+}
+
+const INITIAL_VALUES: ShotFormValues = { prompt: "", negativePrompt: "", characterId: "", locationId: "", cameraPreset: "static", durationSec: 3, seedInput: "" };
+
+export function AddShotForm({ characters, locations, nextOrderIndex, onCreateShot }: {
   characters: CharacterRead[];
   locations: LocationRead[];
   nextOrderIndex: number;
   onCreateShot: (payload: ShotCreate) => Promise<void>;
-}
-
-export function AddShotForm({
-  characters,
-  locations,
-  nextOrderIndex,
-  onCreateShot,
-}: AddShotFormProps) {
-  const [prompt, setPrompt] = useState("");
-  const [negativePrompt, setNegativePrompt] = useState("");
-  const [characterId, setCharacterId] = useState("");
-  const [locationId, setLocationId] = useState("");
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("static");
-  const [durationSec, setDurationSec] = useState<3 | 5>(3);
-  const [seedInput, setSeedInput] = useState("");
+}) {
+  const [values, setValues] = useState<ShotFormValues>(INITIAL_VALUES);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmedPrompt = prompt.trim();
-    if (!trimmedPrompt) {
-      setError("Shot prompt is required.");
-      return;
-    }
-
-    let parsedSeed: number | null = null;
-    if (seedInput.trim() !== "") {
-      const n = Number(seedInput.trim());
-      if (!Number.isInteger(n)) {
-        setError("Seed must be an integer.");
-        return;
-      }
-      parsedSeed = n;
-    }
+    const trimmedPrompt = values.prompt.trim();
+    if (!trimmedPrompt) return setError("Shot prompt is required.");
+    const seed = parseSeedInput(values.seedInput);
+    if (seed.error) return setError(seed.error);
 
     setSubmitting(true);
     setError(null);
@@ -57,203 +82,45 @@ export function AddShotForm({
       await onCreateShot({
         order_index: nextOrderIndex,
         prompt: trimmedPrompt,
-        negative_prompt: negativePrompt.trim(),
-        character_id: characterId || null,
-        location_id: locationId || null,
-        camera_preset: cameraPreset,
-        duration_sec: durationSec,
-        seed: parsedSeed,
+        negative_prompt: values.negativePrompt.trim(),
+        character_id: values.characterId || null,
+        location_id: values.locationId || null,
+        camera_preset: values.cameraPreset,
+        duration_sec: values.durationSec,
+        seed: seed.value,
       });
-      setPrompt("");
-      setNegativePrompt("");
-      setCharacterId("");
-      setLocationId("");
-      setCameraPreset("static");
-      setDurationSec(3);
-      setSeedInput("");
+      setValues(INITIAL_VALUES);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add shot");
+      setError(errMsg(err, "Failed to add shot"));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <section
-      aria-label="Add Shot"
-      className="rounded-2xl border border-slate-800 bg-obsidian-900 p-5 shadow-lg"
-    >
+    <section aria-label="Add Shot" className={`${UI.card} shadow-lg`}>
       <div className="mb-4 flex items-center justify-between">
         <div>
           <h2 className="text-base font-semibold text-white">Add Shot</h2>
-          <p className="text-xs text-slate-400">
-            Compose a new storyboard shot with character/location anchors and
-            camera motion.
-          </p>
+          <p className="text-xs text-slate-400">Compose a new storyboard shot with character/location anchors and camera motion.</p>
         </div>
-        <span className="rounded-full border border-slate-700 bg-obsidian-950 px-2.5 py-0.5 text-xs font-mono text-slate-400">
-          order #{nextOrderIndex}
-        </span>
+        <span className="rounded-full border border-slate-700 bg-obsidian-950 px-2.5 py-0.5 font-mono text-xs text-slate-400">order #{nextOrderIndex}</span>
       </div>
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div>
-            <label
-              htmlFor="new-shot-prompt"
-              className="block text-xs font-medium uppercase tracking-wider text-slate-400"
-            >
-              Prompt
-            </label>
-            <textarea
-              id="new-shot-prompt"
-              rows={2}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Describe the shot action, framing, lighting, and mood..."
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="new-shot-negative-prompt"
-              className="block text-xs font-medium uppercase tracking-wider text-slate-400"
-            >
-              Negative Prompt
-            </label>
-            <textarea
-              id="new-shot-negative-prompt"
-              rows={2}
-              value={negativePrompt}
-              onChange={(e) => setNegativePrompt(e.target.value)}
-              placeholder="Optional artifacts to avoid (e.g. blurry, extra limbs, watermark)"
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div>
-            <label
-              htmlFor="new-shot-character"
-              className="block text-xs font-medium uppercase tracking-wider text-slate-400"
-            >
-              Character
-            </label>
-            <select
-              id="new-shot-character"
-              value={characterId}
-              onChange={(e) => setCharacterId(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian-950 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
-            >
-              <option value="">None</option>
-              {characters.map((char) => (
-                <option key={char.id} value={char.id}>
-                  {char.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="new-shot-location"
-              className="block text-xs font-medium uppercase tracking-wider text-slate-400"
-            >
-              Location
-            </label>
-            <select
-              id="new-shot-location"
-              value={locationId}
-              onChange={(e) => setLocationId(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian-950 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
-            >
-              <option value="">None</option>
-              {locations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="new-shot-camera"
-              className="block text-xs font-medium uppercase tracking-wider text-slate-400"
-            >
-              Camera Preset
-            </label>
-            <select
-              id="new-shot-camera"
-              value={cameraPreset}
-              onChange={(e) => setCameraPreset(e.target.value as CameraPreset)}
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian-950 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
-            >
-              {CAMERA_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="new-shot-duration"
-              className="block text-xs font-medium uppercase tracking-wider text-slate-400"
-            >
-              Duration
-            </label>
-            <select
-              id="new-shot-duration"
-              value={String(durationSec)}
-              onChange={(e) =>
-                setDurationSec(Number(e.target.value) === 5 ? 5 : 3)
-              }
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian-950 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
-            >
-              <option value="3">3s</option>
-              <option value="5">5s</option>
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="new-shot-seed"
-              className="block text-xs font-medium uppercase tracking-wider text-slate-400"
-            >
-              Seed
-            </label>
-            <input
-              id="new-shot-seed"
-              type="number"
-              value={seedInput}
-              onChange={(e) => setSeedInput(e.target.value)}
-              placeholder="Random"
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-obsidian-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
-            />
-          </div>
-        </div>
-
-        {error && (
-          <p role="alert" className="text-xs text-rose-300">
-            {error}
-          </p>
-        )}
-
+        <ShotFields
+          idPrefix="new-shot"
+          characters={characters}
+          locations={locations}
+          values={values}
+          onChange={(patch) => setValues((prev) => ({ ...prev, ...patch }))}
+          promptPlaceholder="Describe the shot action, framing, lighting, and mood..."
+          negativePlaceholder="Optional artifacts to avoid (e.g. blurry, extra limbs, watermark)"
+        />
+        {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
         <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={submitting}
-            className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-obsidian-950 shadow-sm transition hover:bg-amber-400 disabled:opacity-60"
-          >
-            {submitting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Plus className="h-4 w-4" />
-            )}
+          <button type="submit" disabled={submitting} className={UI.btnPrimary}>
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             <span>Add Shot</span>
           </button>
         </div>

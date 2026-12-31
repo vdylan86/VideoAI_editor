@@ -5,68 +5,42 @@ import { HealthStatusBanner } from "@/components/HealthStatusBanner";
 describe("HealthStatusBanner", () => {
   const originalFetch = globalThis.fetch;
 
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-
+  beforeEach(() => vi.restoreAllMocks());
   afterEach(() => {
     globalThis.fetch = originalFetch;
   });
 
-  it("renders healthy dependency badges when all services are ok", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        status: "ok",
-        sqlite: true,
-        comfyui: true,
-        ffmpeg: true,
-      }),
-    } as Response);
+  const mockHealth = (body: object) => {
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => body } as Response);
+  };
 
+  it("renders healthy dependency badges when all services are ok", async () => {
+    mockHealth({ status: "ok", sqlite: true, comfyui: true, ffmpeg: true });
     render(<HealthStatusBanner pollIntervalMs={0} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/API/i)).toBeInTheDocument();
-      expect(screen.getByText(/SQLite/i)).toBeInTheDocument();
-      expect(screen.getByText(/ComfyUI/i)).toBeInTheDocument();
-      expect(screen.getByText(/FFmpeg/i)).toBeInTheDocument();
+      for (const label of [/API/i, /SQLite/i, /ComfyUI/i, /FFmpeg/i]) {
+        expect(screen.getByText(label)).toBeInTheDocument();
+      }
     });
-
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("renders degraded warning banner when ComfyUI or FFmpeg is offline", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        status: "degraded",
-        sqlite: true,
-        comfyui: false,
-        ffmpeg: true,
-      }),
-    } as Response);
-
+    mockHealth({ status: "degraded", sqlite: true, comfyui: false, ffmpeg: true });
     render(<HealthStatusBanner pollIntervalMs={0} />);
 
     await waitFor(() => {
-      const alert = screen.getByRole("alert");
-      expect(alert).toBeInTheDocument();
-      expect(alert).toHaveTextContent(/degraded|comfyui/i);
+      expect(screen.getByRole("alert")).toHaveTextContent(/degraded|comfyui/i);
     });
   });
 
   it("renders offline warning banner when API is unreachable", async () => {
     globalThis.fetch = vi.fn().mockRejectedValue(new Error("ECONNREFUSED"));
-
     render(<HealthStatusBanner pollIntervalMs={0} />);
 
     await waitFor(() => {
-      const alert = screen.getByRole("alert");
-      expect(alert).toBeInTheDocument();
-      expect(alert).toHaveTextContent(/unreachable|offline/i);
+      expect(screen.getByRole("alert")).toHaveTextContent(/unreachable|offline/i);
     });
   });
 });
