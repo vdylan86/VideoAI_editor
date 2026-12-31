@@ -1,0 +1,50 @@
+# Python / Virtualenvs
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Environment files
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# SQLite databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# External DATA_ROOT & transient artifacts (if accidentally created in repo)
+Higgs_clone_data/
+data_root/
+data/
+comfyui/
+models/
+media/
+exports/
+temp/
+*.ckpt
+*.safetensors
+*.gguf
+
+# OS / Editor
+.DS_Store
+Thumbs.db
