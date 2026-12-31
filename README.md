@@ -71,6 +71,17 @@ pip install -e ".[dev]"
 cd ..\..
 ```
 
+### Local MCP Server (Antigravity Director)
+
+Install the MCP server package into the same `Higgs` Conda environment:
+
+```powershell
+conda activate Higgs
+cd apps\mcp
+pip install -e ".[dev]"
+cd ..\..
+```
+
 ### Frontend (Next.js Web UI)
 
 ```powershell
@@ -154,12 +165,46 @@ You can verify backend health at **http://127.0.0.1:8000/health**.
 
 ---
 
-## 7. Testing & Maintenance
+## 7. Antigravity Director & Local MCP Server (Phase 7)
+
+You can also direct stories conversationally from **Antigravity** using the local stdio MCP server (`apps/mcp/server.py`) and the one-shot storyboard import endpoint (`POST /api/projects/import-storyboard`).
+
+1. **Register the MCP Server** in `%USERPROFILE%\.gemini\config\mcp_config.json` (adjusting paths to match your workstation):
+   ```json
+   {
+     "mcpServers": {
+       "higgs_clone": {
+         "command": "C:\\Users\\<you>\\anaconda3\\envs\\Higgs\\python.exe",
+         "args": [
+           "C:\\path\\to\\VideoAI_editor\\apps\\mcp\\server.py"
+         ],
+         "env": {
+           "HIGGS_API_URL": "http://127.0.0.1:8000"
+         }
+       }
+     }
+   }
+   ```
+2. **Start the backend services** (`.\scripts\start_dev.ps1 -Detached`) and open a fresh Antigravity session (or reload MCP servers).
+3. **Available MCP Tools:**
+   - **Health & Lookup:** `get_health`, `list_projects`, `get_project`, `list_characters`, `list_locations`, `list_exports`
+   - **Creation & Import:** `create_project`, `create_character`, `create_location`, `add_shot`, `import_storyboard`
+   - **Pipeline & Export:** `generate_keyframe`, `approve_keyframe`, `animate_shot`, `get_job_status`, `export_film`
+
+---
+
+## 8. Testing & Maintenance
 
 - **Backend unit tests:**
   ```powershell
   conda activate Higgs
   cd apps\api
+  pytest -m "not live_comfyui"
+  ```
+- **MCP server tests:**
+  ```powershell
+  conda activate Higgs
+  cd apps\mcp
   pytest
   ```
 - **Frontend unit tests:**
@@ -185,6 +230,7 @@ You can verify backend health at **http://127.0.0.1:8000/health**.
 ```text
 ├── apps/
 │   ├── api/          # FastAPI orchestrator, SQLite models, job queue, Stage 1-3 runners
+│   ├── mcp/          # Local stdio MCP server for Antigravity Director (Phase 7)
 │   └── web/          # Next.js (React) storyboard, character/location bank, timeline UI
 ├── workflows/        # Parameterized ComfyUI API JSON templates (Stage 1 & Stage 2)
 ├── scripts/          # Dev launchers, model downloader, storage audit/cleanup, verification

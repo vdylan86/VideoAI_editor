@@ -148,18 +148,15 @@
 ## Phase 7: Antigravity Director & Local MCP Server Hookup
 *Goal: Expose Higgs_clone studio actions to Antigravity (Helium/Hydrogen) via a local MCP server so the user can direct stories and renders conversationally.*
 
-- [ ] **T7.1** `[Backend]` Implement `POST /api/projects/import-storyboard` endpoint accepting a validated JSON storyboard (Characters, Locations, Shots) for one-shot project creation.
+- [x] **T7.1** `[Backend]` Implement `POST /api/projects/import-storyboard` endpoint accepting a validated JSON storyboard (Characters, Locations, Shots) for one-shot project creation. — Completed (2026-12-30): Added `StoryboardImportRequest` / `StoryboardImportResponse` in `apps/api/app/models.py`, implemented `POST /api/projects/import-storyboard` with atomic DB + media rollback in `apps/api/app/routers/projects.py`, and verified `apps/api/tests/test_storyboard_import.py` (`19/19`; `apps/api` `pytest -m "not live_comfyui"`: `96 passed, 2 deselected`).
   - *Depends on:* T1.4
   - *TDD / Verification:* **Red:** Write `tests/test_storyboard_import.py` testing valid multi-shot import, schema validation errors (`422`), and atomic rollback on failure. **Green:** Implement import endpoint.
   - *Done Criteria:* `pytest` passes `test_storyboard_import.py`.
-- [ ] **T7.2** `[Backend]` Build local MCP server in `apps/mcp/` wrapping FastAPI endpoints (`create_project`, `create_character`, `create_location`, `add_shot`, `import_storyboard`, `generate_keyframe`, `approve_keyframe`, `animate_shot`, `get_job_status`, `export_film`).
+- [x] **T7.2** `[Backend]` Build local MCP server in `apps/mcp/` wrapping FastAPI endpoints (`create_project`, `create_character`, `create_location`, `add_shot`, `import_storyboard`, `generate_keyframe`, `approve_keyframe`, `animate_shot`, `get_job_status`, `export_film`). — Completed (2026-12-30): Installed `mcp` (`2.4.1`) in Conda `Higgs`, created `apps/mcp/pyproject.toml`, `apps/mcp/server.py` (10 required tools + 6 read helpers), and `apps/mcp/tests/test_mcp_tools.py` (`16 passed`), and registered `higgs_clone` in `C:\Users\dylan\.gemini\config\mcp_config.json` (preserving `Roblox_Studio`) with live stdio `initialize` + `tools/list` verification.
   - *Depends on:* T7.1, T4.2
   - *TDD / Verification:* **Red:** Write `apps/mcp/tests/test_mcp_tools.py` mocking FastAPI responses and verifying every MCP tool schema, argument validation, and error propagation. **Green:** Implement MCP server.
   - *Done Criteria:* `pytest` passes all MCP tool tests; MCP server registers and responds cleanly in Antigravity.
-- [ ] **T7.3** `[QA]` End-to-end Antigravity Director test: prompt Antigravity (Helium/Hydrogen) to create a 2-shot mini-story via MCP, generate Stage 1 keyframes, approve, and trigger Stage 2 animation.
-  - *Depends on:* T7.2, T6.2
-  - *TDD / Verification:* Verify project/shots appear in SQLite + Next.js UI and Stage 1/2 jobs complete via MCP calls.
-  - *Done Criteria:* Full conversational Director → MCP → ComfyUI → `.mp4` loop works end-to-end.
+- [x] **T7.3** `[QA]` End-to-end Antigravity Director test: prompt Antigravity (Helium/Hydrogen) to create a 2-shot mini-story via MCP, generate Stage 1 keyframes, approve, and trigger Stage 2 animation. — Completed (2026-12-30): Executed live stdio MCP Director → FastAPI → ComfyUI → `.mp4` + Next.js UI + SQLite verification (`1748.66s`, zero OOM) creating a 2-shot project (`T7.3 Director Rainy Diner`), generating & approving Stage 1 keyframes (`1024x576` PNGs in `42.55s` / `21.28s`), animating Stage 2 clips (`640x360` H.264 `.mp4`, `49` frames @ `16 fps` in `991.78s` / `691.17s` verified via `ffprobe`), confirming SQLite rows and Next.js UI rendering (`0` console/page errors), and stopping services cleanly.
 
 ---
 

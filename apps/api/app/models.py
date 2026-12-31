@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 
 CameraPreset = Literal[
@@ -189,3 +189,118 @@ class ExportRead(BaseModel):
     resolution: str
     fps: int
     created_at: str
+
+
+def _reject_blank(value: str) -> str:
+    if not value.strip():
+        raise ValueError("Value must not be blank.")
+    return value
+
+
+NonBlankStr = Annotated[str, Field(min_length=1), AfterValidator(_reject_blank)]
+
+
+class StoryboardCharacterImport(BaseModel):
+    """Inline character definition for storyboard import."""
+
+    key: NonBlankStr | None = Field(default=None, max_length=200)
+    name: NonBlankStr = Field(max_length=200)
+    prompt_tokens: NonBlankStr
+    face_weight: float = Field(default=0.85, ge=0.0, le=2.0)
+    reference_paths: list[NonBlankStr] = Field(min_length=1, max_length=5)
+
+    @property
+    def lookup_key(self) -> str:
+        """Return the key used by shots to reference this inline character."""
+        return self.key if self.key is not None else self.name
+
+
+class StoryboardLocationImport(BaseModel):
+    """Inline location definition for storyboard import."""
+
+    key: NonBlankStr | None = Field(default=None, max_length=200)
+    name: NonBlankStr = Field(max_length=200)
+    prompt_tokens: NonBlankStr
+    scene_weight: float = Field(default=0.65, ge=0.0, le=2.0)
+    anchor_image_path: NonBlankStr
+
+    @property
+    def lookup_key(self) -> str:
+        """Return the key used by shots to reference this inline location."""
+        return self.key if self.key is not None else self.name
+
+
+class StoryboardShotImport(BaseModel):
+    """Shot definition inside a storyboard import payload."""
+
+    order_index: int | None = Field(default=None, ge=0)
+    prompt: NonBlankStr
+    negative_prompt: str = ""
+    character_id: NonBlankStr | None = None
+    character_key: NonBlankStr | None = None
+    location_id: NonBlankStr | None = None
+    location_key: NonBlankStr | None = None
+    camera_preset: CameraPreset = "static"
+    duration_sec: Literal[3, 5] = 3
+    seed: int | None = None
+
+    @model_validator(mode="after")
+    def _validate_mutually_exclusive_refs(self) -> StoryboardShotImport:
+        if self.character_id is not None and self.character_key is not None:
+            raise ValueError(
+                "Shot cannot specify both 'character_id' and 'character_key'."
+            )
+        if self.location_id is not None and self.location_key is not None:
+            raise ValueError(
+                "Shot cannot specify both 'location_id' and 'location_key'."
+            )
+        return self
+
+
+class StoryboardImportRequest(BaseModel):
+    """Validated JSON storyboard payload for one-shot project creation."""
+
+    name: NonBlankStr = Field(max_length=200)
+    description: str = ""
+    characters: list[StoryboardCharacterImport] = Field(default_factory=list)
+    locations: list[StoryboardLocationImport] = Field(default_factory=list)
+    shots: list[StoryboardShotImport] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_inline_references(self) -> StoryboardImportRequest:
+        char_keys: set[str] = set()
+        for char in self.characters:
+            if char.lookup_key in char_keys:
+                raise ValueError(
+                    f"Duplicate inline character key/name '{char.lookup_key}'."
+                )
+            char_keys.add(char.lookup_key)
+
+        loc_keys: set[str] = set()
+        for loc in self.locations:
+            if loc.lookup_key in loc_keys:
+                raise ValueError(
+                    f"Duplicate inline location key/name '{loc.lookup_key}'."
+                )
+            loc_keys.add(loc.lookup_key)
+
+        for idx, shot in enumerate(self.shots):
+            if shot.character_key is not None and shot.character_key not in char_keys:
+                raise ValueError(
+                    f"Shot {idx} references unknown character_key '{shot.character_key}'."
+                )
+            if shot.location_key is not None and shot.location_key not in loc_keys:
+                raise ValueError(
+                    f"Shot {idx} references unknown location_key '{shot.location_key}'."
+                )
+
+        return self
+
+
+class StoryboardImportResponse(BaseModel):
+    """Response payload for POST /api/projects/import-storyboard."""
+
+    project: ProjectRead
+    characters: list[CharacterRead]
+    locations: list[LocationRead]
+    shots: list[ShotRead]
