@@ -4,35 +4,26 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-
-CameraPreset = Literal[
-    "static",
-    "pan_left",
-    "pan_right",
-    "tilt_up",
-    "tilt_down",
-    "dolly_in",
-    "dolly_out",
-    "orbit_subtle",
-]
-
-ShotStatus = Literal[
-    "draft",
-    "keyframe_pending",
-    "keyframe_ready",
-    "keyframe_approved",
-    "animating",
-    "animated",
-    "failed",
-]
-
+CameraPreset = Literal["static", "pan_left", "pan_right", "tilt_up", "tilt_down", "dolly_in", "dolly_out", "orbit_subtle"]
+ShotStatus = Literal["draft", "keyframe_pending", "keyframe_ready", "keyframe_approved", "animating", "animated", "failed"]
 JobStage = Literal["stage1_keyframe", "stage2_animate", "stage3_export"]
 JobStatus = Literal["queued", "running", "completed", "failed", "cancelled"]
 
 
-class HealthResponse(BaseModel):
-    """Health check response summarizing local dependencies."""
+def _reject_blank(value: str) -> str:
+    if not value.strip():
+        raise ValueError("Value must not be blank.")
+    return value
 
+
+NonBlankStr = Annotated[str, Field(min_length=1), AfterValidator(_reject_blank)]
+
+
+class _ORMModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     sqlite: bool
     comfyui: bool
@@ -49,52 +40,38 @@ class ProjectUpdate(BaseModel):
     description: str | None = None
 
 
-class ProjectRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class ProjectRead(ProjectCreate, _ORMModel):
     id: str
-    name: str
-    description: str
     created_at: str
     updated_at: str
 
 
-class CharacterCreate(BaseModel):
+class _AssetCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     prompt_tokens: str = Field(min_length=1)
+
+
+class CharacterCreate(_AssetCreate):
     face_weight: float = Field(default=0.85, ge=0.0, le=2.0)
 
 
-class CharacterRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class CharacterRead(CharacterCreate, _ORMModel):
     id: str
-    name: str
-    prompt_tokens: str
-    face_weight: float
     reference_paths: list[str]
     created_at: str
 
 
-class LocationCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=200)
-    prompt_tokens: str = Field(min_length=1)
+class LocationCreate(_AssetCreate):
     scene_weight: float = Field(default=0.65, ge=0.0, le=2.0)
 
 
-class LocationRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class LocationRead(LocationCreate, _ORMModel):
     id: str
-    name: str
-    prompt_tokens: str
-    scene_weight: float
     anchor_image_path: str
     created_at: str
 
 
-class ShotCreate(BaseModel):
-    order_index: int = Field(ge=0)
+class _ShotFields(BaseModel):
     prompt: str = Field(min_length=1)
     negative_prompt: str = ""
     character_id: str | None = None
@@ -102,6 +79,10 @@ class ShotCreate(BaseModel):
     camera_preset: CameraPreset = "static"
     duration_sec: Literal[3, 5] = 3
     seed: int | None = None
+
+
+class ShotCreate(_ShotFields):
+    order_index: int = Field(ge=0)
 
 
 class ShotUpdate(BaseModel):
@@ -116,16 +97,12 @@ class ShotUpdate(BaseModel):
 
 
 class GenerateKeyframeRequest(BaseModel):
-    """Optional parameters for Stage 1 keyframe generation."""
-
     include_end_frame: bool = False
     end_frame_prompt: str | None = None
     end_frame_seed: int | None = None
 
 
 class AnimateShotRequest(BaseModel):
-    """Optional parameters for Stage 2 Wan 2.2 video animation."""
-
     width: int = Field(default=640, ge=64, le=1920)
     height: int = Field(default=360, ge=64, le=1080)
     steps: int = Field(default=4, ge=2, le=50)
@@ -136,19 +113,11 @@ class AnimateShotRequest(BaseModel):
     duration_sec: Literal[3, 5] | None = None
 
 
-class ShotRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class ShotRead(_ShotFields, _ORMModel):
     id: str
     project_id: str
     order_index: int
-    prompt: str
-    negative_prompt: str
-    character_id: str | None = None
-    location_id: str | None = None
-    camera_preset: CameraPreset
     duration_sec: int
-    seed: int | None = None
     status: ShotStatus
     start_frame_path: str | None = None
     end_frame_path: str | None = None
@@ -157,9 +126,7 @@ class ShotRead(BaseModel):
     updated_at: str
 
 
-class JobRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class JobRead(_ORMModel):
     id: str
     shot_id: str | None = None
     project_id: str | None = None
@@ -179,87 +146,53 @@ class ExportCreate(BaseModel):
     fps: Literal[24, 30] = 24
 
 
-class ExportRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class ExportRead(ExportCreate, _ORMModel):
     id: str
     project_id: str
     output_path: str
     shot_ids: list[str]
-    resolution: str
     fps: int
     created_at: str
 
 
-def _reject_blank(value: str) -> str:
-    if not value.strip():
-        raise ValueError("Value must not be blank.")
-    return value
-
-
-NonBlankStr = Annotated[str, Field(min_length=1), AfterValidator(_reject_blank)]
-
-
-class StoryboardCharacterImport(BaseModel):
-    """Inline character definition for storyboard import."""
-
+class _InlineAssetImport(BaseModel):
     key: NonBlankStr | None = Field(default=None, max_length=200)
     name: NonBlankStr = Field(max_length=200)
     prompt_tokens: NonBlankStr
+
+    @property
+    def lookup_key(self) -> str:
+        return self.key if self.key is not None else self.name
+
+
+class StoryboardCharacterImport(_InlineAssetImport):
     face_weight: float = Field(default=0.85, ge=0.0, le=2.0)
     reference_paths: list[NonBlankStr] = Field(min_length=1, max_length=5)
 
-    @property
-    def lookup_key(self) -> str:
-        """Return the key used by shots to reference this inline character."""
-        return self.key if self.key is not None else self.name
 
-
-class StoryboardLocationImport(BaseModel):
-    """Inline location definition for storyboard import."""
-
-    key: NonBlankStr | None = Field(default=None, max_length=200)
-    name: NonBlankStr = Field(max_length=200)
-    prompt_tokens: NonBlankStr
+class StoryboardLocationImport(_InlineAssetImport):
     scene_weight: float = Field(default=0.65, ge=0.0, le=2.0)
     anchor_image_path: NonBlankStr
 
-    @property
-    def lookup_key(self) -> str:
-        """Return the key used by shots to reference this inline location."""
-        return self.key if self.key is not None else self.name
 
-
-class StoryboardShotImport(BaseModel):
-    """Shot definition inside a storyboard import payload."""
-
+class StoryboardShotImport(_ShotFields):
     order_index: int | None = Field(default=None, ge=0)
     prompt: NonBlankStr
-    negative_prompt: str = ""
     character_id: NonBlankStr | None = None
     character_key: NonBlankStr | None = None
     location_id: NonBlankStr | None = None
     location_key: NonBlankStr | None = None
-    camera_preset: CameraPreset = "static"
-    duration_sec: Literal[3, 5] = 3
-    seed: int | None = None
 
     @model_validator(mode="after")
     def _validate_mutually_exclusive_refs(self) -> StoryboardShotImport:
         if self.character_id is not None and self.character_key is not None:
-            raise ValueError(
-                "Shot cannot specify both 'character_id' and 'character_key'."
-            )
+            raise ValueError("Shot cannot specify both 'character_id' and 'character_key'.")
         if self.location_id is not None and self.location_key is not None:
-            raise ValueError(
-                "Shot cannot specify both 'location_id' and 'location_key'."
-            )
+            raise ValueError("Shot cannot specify both 'location_id' and 'location_key'.")
         return self
 
 
 class StoryboardImportRequest(BaseModel):
-    """Validated JSON storyboard payload for one-shot project creation."""
-
     name: NonBlankStr = Field(max_length=200)
     description: str = ""
     characters: list[StoryboardCharacterImport] = Field(default_factory=list)
@@ -268,38 +201,24 @@ class StoryboardImportRequest(BaseModel):
 
     @model_validator(mode="after")
     def _validate_inline_references(self) -> StoryboardImportRequest:
-        char_keys: set[str] = set()
-        for char in self.characters:
-            if char.lookup_key in char_keys:
-                raise ValueError(
-                    f"Duplicate inline character key/name '{char.lookup_key}'."
-                )
-            char_keys.add(char.lookup_key)
-
-        loc_keys: set[str] = set()
+        char_keys, loc_keys = set(), set()
+        for c in self.characters:
+            if c.lookup_key in char_keys:
+                raise ValueError(f"Duplicate inline character key/name '{c.lookup_key}'.")
+            char_keys.add(c.lookup_key)
         for loc in self.locations:
             if loc.lookup_key in loc_keys:
-                raise ValueError(
-                    f"Duplicate inline location key/name '{loc.lookup_key}'."
-                )
+                raise ValueError(f"Duplicate inline location key/name '{loc.lookup_key}'.")
             loc_keys.add(loc.lookup_key)
-
         for idx, shot in enumerate(self.shots):
             if shot.character_key is not None and shot.character_key not in char_keys:
-                raise ValueError(
-                    f"Shot {idx} references unknown character_key '{shot.character_key}'."
-                )
+                raise ValueError(f"Shot {idx} references unknown character_key '{shot.character_key}'.")
             if shot.location_key is not None and shot.location_key not in loc_keys:
-                raise ValueError(
-                    f"Shot {idx} references unknown location_key '{shot.location_key}'."
-                )
-
+                raise ValueError(f"Shot {idx} references unknown location_key '{shot.location_key}'.")
         return self
 
 
 class StoryboardImportResponse(BaseModel):
-    """Response payload for POST /api/projects/import-storyboard."""
-
     project: ProjectRead
     characters: list[CharacterRead]
     locations: list[LocationRead]
